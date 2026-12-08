@@ -5,11 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../data/amigos.dart';
-import '../data/atualizacao.dart';
 import '../data/musica.dart';
-import '../data/instalador.dart';
 import '../data/links.dart';
-import '../data/notificacoes.dart';
 import '../data/repo.dart';
 import '../logic/progresso.dart';
 import '../theme.dart';
@@ -34,7 +31,6 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   int _aba = 0;
   int _versao = 0; // força recarregar a aba Início quando voltamos dela
-  VersaoApp? _novaVersao;
   late final AppLifecycleListener _ciclo;
 
   @override
@@ -45,7 +41,6 @@ class _HomeScreenState extends State<HomeScreen> {
     _ciclo = AppLifecycleListener(onShow: () => Amigos.visivel(true), onHide: () => Amigos.visivel(false));
     Amigos.conviteRecebido.addListener(_mostrarConvite);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      _iniciarAtualizacoes();
       _abrirSalaPendente();
       _usarConvitePendente();
       _abrirImperioPendente();
@@ -155,26 +150,6 @@ class _HomeScreenState extends State<HomeScreen> {
         SnackBar(content: Text(ok ? 'Convite aceito! +100 XP 🎉' : 'Código inválido ou já usado.')));
   }
 
-  Future<void> _iniciarAtualizacoes() async {
-    await Notificacoes.iniciar(aoTocar: _mostrarAtualizacao);
-    await Notificacoes.agendarVerificacao();
-    final nova = await Atualizacao.verificar();
-    if (nova == null) {
-      await Instalador.limpar(); // já atualizado: apaga o APK baixado
-      return;
-    }
-    if (!mounted) return;
-    setState(() => _novaVersao = nova);
-    Repo.log('atualizacao_disponivel', {'versao': nova.nome});
-    await Notificacoes.avisarAtualizacao(nova);
-    if (mounted) await Atualizacao.mostrarDialogo(context, nova);
-  }
-
-  Future<void> _mostrarAtualizacao() async {
-    final nova = _novaVersao ?? await Atualizacao.verificar();
-    if (nova != null && mounted) await Atualizacao.mostrarDialogo(context, nova);
-  }
-
   static const _nomesAbas = ['inicio', 'jogo', 'movimento', 'sos', 'perfil'];
 
   void _irPara(int i) {
@@ -188,7 +163,7 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     final telas = [
-      InicioTab(key: ValueKey('inicio$_versao'), irPara: _irPara, novaVersao: _novaVersao),
+      InicioTab(key: ValueKey('inicio$_versao'), irPara: _irPara),
       JogoTab(irParaMovimento: () => _irPara(2)),
       MovimentoTab(irParaJogos: () => _irPara(1)),
       SosScreen(irParaJogo: () => _irPara(1)),
@@ -214,8 +189,7 @@ class _HomeScreenState extends State<HomeScreen> {
 // ======================================================================
 class InicioTab extends StatefulWidget {
   final void Function(int) irPara;
-  final VersaoApp? novaVersao;
-  const InicioTab({super.key, required this.irPara, this.novaVersao});
+  const InicioTab({super.key, required this.irPara});
 
   @override
   State<InicioTab> createState() => _InicioTabState();
@@ -375,22 +349,7 @@ class _InicioTabState extends State<InicioTab> {
               label: Text('Nv ${nivel.numero} · ${nivel.titulo}'),
             ),
           ]),
-          const SizedBox(height: 12),
-          if (widget.novaVersao != null) ...[
-            Card(
-              color: Cores.ouro,
-              child: ListTile(
-                leading: const Text('🚀', style: TextStyle(fontSize: 28)),
-                title: Text('Nova versão ${widget.novaVersao!.nome}',
-                    style: const TextStyle(color: Colors.black, fontWeight: FontWeight.w800)),
-                subtitle: const Text('Toque para atualizar o app', style: TextStyle(color: Colors.black87)),
-                trailing: const Icon(Icons.system_update, color: Colors.black),
-                onTap: () => Atualizacao.mostrarDialogo(context, widget.novaVersao!),
-              ),
-            ),
-            const SizedBox(height: 12),
-          ],
-          // ------- Contador -------
+          const SizedBox(height: 12),          // ------- Contador -------
           Container(
             padding: const EdgeInsets.all(24),
             decoration: BoxDecoration(

@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../data/atualizacao.dart';
 import '../data/repo.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import '../games/comum.dart';
 import '../logic/progresso.dart';
 import '../theme.dart';
@@ -80,21 +80,6 @@ class _PerfilScreenState extends State<PerfilScreen> {
     final ok = await Repo.usarConvite(v);
     _msg(ok ? 'Convite aceito! +100 XP 🎉' : 'Código inválido ou já usado.');
     _carregar();
-  }
-
-  bool _verificando = false;
-
-  Future<void> _verificarAtualizacao() async {
-    setState(() => _verificando = true);
-    final nova = await Atualizacao.verificar();
-    if (!mounted) return;
-    setState(() => _verificando = false);
-    Repo.log('verificou_atualizacao', {'tem_nova': nova != null});
-    if (nova != null) {
-      await Atualizacao.mostrarDialogo(context, nova);
-    } else {
-      _msg('Você já está na versão mais recente. ✅');
-    }
   }
 
   Future<void> _excluir() async {
@@ -292,18 +277,16 @@ class _PerfilScreenState extends State<PerfilScreen> {
             ),
           ),
           const SizedBox(height: 8),
-          Card(
+                    Card(
             child: ListTile(
-              leading: const Icon(Icons.system_update),
-              title: const Text('Verificar atualizações'),
-              subtitle: FutureBuilder<String>(
-                future: Atualizacao.nomeAtual(),
-                builder: (_, s) => Text('Versão instalada: ${s.data ?? '...'}'),
+              leading: const Icon(Icons.info_outline),
+              title: const Text('Vers?o do app'),
+              subtitle: FutureBuilder<PackageInfo>(
+                future: PackageInfo.fromPlatform(),
+                builder: (_, s) => Text(
+                  s.hasData ? '${s.data!.version} (${s.data!.buildNumber})' : '...',
+                ),
               ),
-              trailing: _verificando
-                  ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2))
-                  : const Icon(Icons.chevron_right),
-              onTap: _verificando ? null : _verificarAtualizacao,
             ),
           ),
           const SizedBox(height: 16),

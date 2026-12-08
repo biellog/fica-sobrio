@@ -1,4 +1,4 @@
-import java.util.Properties
+﻿import java.util.Properties
 import java.io.FileInputStream
 
 plugins {
@@ -8,8 +8,8 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
-// Assinatura do APK: o GitHub Actions cria android/key.properties a partir dos secrets.
-// Sem ele, usa a chave de debug (serve só para testes).
+// Assinatura do release: o GitHub Actions cria android/key.properties a partir dos secrets.
+// Sem ele, usa a chave de debug (serve só para testes locais).
 val keystoreProperties = Properties()
 val keystorePropertiesFile = rootProject.file("key.properties")
 if (keystorePropertiesFile.exists()) {
@@ -22,7 +22,6 @@ android {
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
-        isCoreLibraryDesugaringEnabled = true
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
@@ -62,11 +61,4 @@ android {
 
 flutter {
     source = "../.."
-}
-
-dependencies {
-    // exigido pelo flutter_local_notifications (notificações de atualização)
-    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
-    // FileProvider: entrega o APK baixado ao instalador do Android
-    implementation("androidx.core:core-ktx:1.13.1")
 }

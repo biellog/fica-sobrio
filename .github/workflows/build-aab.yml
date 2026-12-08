@@ -1,0 +1,111 @@
+name: Build AAB (Play Store)
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['supabase/**', '**.md', 'site-go/**', 'docs/**']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Conferir secrets obrigatorios
+        env:
+          URL_BRUTA: ${{ secrets.SUPABASE_URL || vars.SUPABASE_URL }}
+          CHAVE: ${{ secrets.SUPABASE_ANON_KEY || vars.SUPABASE_ANON_KEY }}
+        run: |
+          if [ -z "$URL_BRUTA" ] || [ -z "$CHAVE" ]; then
+            echo "::error::Cadastre SUPABASE_URL e SUPABASE_ANON_KEY (Settings > Secrets and variables > Actions)."
+            exit 1
+          fi
+          URL=$(echo "$URL_BRUTA" | sed -E 's#^(https://[^/]+).*#\1#')
+          echo "::add-mask::$CHAVE"
+          echo "SB_URL=$URL" >> "$GITHUB_ENV"
+          echo "SB_KEY=$CHAVE" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.35.7'
+          channel: stable
+          cache: true
+
+      - run: flutter pub get
+      - run: flutter analyze
+      - run: flutter test
+
+      - name: Preparar chave de assinatura
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > android/app/fica-sobrio.jks
+            cat > android/key.properties <<PROPS
+          storePassword=$KEYSTORE_PASSWORD
+          keyPassword=${KEY_PASSWORD:-$KEYSTORE_PASSWORD}
+          keyAlias=${KEY_ALIAS:-fica-sobrio}
+          storeFile=fica-sobrio.jks
+          PROPS
+            echo "Assinando com a chave oficial (upload key)."
+          else
+            echo "::warning::Sem ANDROID_KEYSTORE_BASE64: o build sera assinado com chave de teste (nao use para publicar na Play Store)."
+          fi
+
+      - name: Compilar AAB (Play Store)
+        run: |
+          flutter build appbundle --release \
+            --build-number=${{ github.run_number }} \
+            --build-name=1.1.${{ github.run_number }} \
+            --dart-define=SUPABASE_URL="$SB_URL" \
+            --dart-define=SUPABASE_ANON_KEY="$SB_KEY" \
+            --dart-define=LINK_DOWNLOAD=${{ vars.LINK_DOWNLOAD || 'https://biellog.github.io/fica-sobrio/' }}
+          cp build/app/outputs/bundle/release/app-release.aab FicaSobrio.aab
+
+      - name: Compilar APK (teste interno)
+        run: |
+          flutter build apk --release \
+            --build-number=${{ github.run_number }} \
+            --build-name=1.1.${{ github.run_number }} \
+            --dart-define=SUPABASE_URL="$SB_URL" \
+            --dart-define=SUPABASE_ANON_KEY="$SB_KEY" \
+            --dart-define=LINK_DOWNLOAD=${{ vars.LINK_DOWNLOAD || 'https://biellog.github.io/fica-sobrio/' }}
+          cp build/app/outputs/flutter-apk/app-release.apk FicaSobrio.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FicaSobrio-aab
+          path: FicaSobrio.aab
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FicaSobrio-apk-teste
+          path: FicaSobrio.apk
+
+      - name: Publicar em Releases
+        if: github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.1.${{ github.run_number }}
+          name: Fica Sobrio 1.1.${{ github.run_number }}
+          make_latest: true
+          files: |
+            FicaSobrio.aab
+            FicaSobrio.apk
+          body: |
+            FicaSobrio.aab - arquivo para publicar na Google Play (Play Console).
+            FicaSobrio.apk - apenas para teste interno (instalacao manual).
+
+            Fica Sobrio - cada dia sobrio e um nivel a mais.
